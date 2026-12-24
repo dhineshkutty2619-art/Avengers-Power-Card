@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Avengers Power Cards</title>
+<style>
+  body { font-family: Arial, sans-serif; color: #fff; margin: 0; padding: 16px; text-align: center; min-height: 100vh;
+    background: linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,.65)), url('poster.jpeg') center / cover no-repeat fixed, #111; }
+  h1 { color: #e62429; margin: 8px 0; }
+  input, button { font-size: 18px; padding: 10px 14px; margin: 6px; border-radius: 8px; border: none; }
+  button { background: #e62429; color: #fff; cursor: pointer; }
+  #status { margin: 10px 0; font-size: 18px; min-height: 24px; }
+  #arena { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .card { background: rgba(20,20,20,.82); border: 3px solid #e62429; border-radius: 14px; padding: 12px; width: 280px; backdrop-filter: blur(4px); }
+  .card img { width: 100%; height: 340px; object-fit: cover; object-position: top; border-radius: 10px; display: block; margin-bottom: 0; background: #000; }
+  .card h2 { margin: -44px 0 8px !important; position: relative; padding: 24px 6px 4px; font-size: 22px; text-shadow: 0 2px 6px #000; background: linear-gradient(transparent, rgba(0,0,0,.85)); border-radius: 0 0 10px 10px; }
+  .card .stat { padding: 5px 10px !important; margin: 3px 0 !important; font-size: 14px !important; }
+  .card h2 { margin: 4px 0 10px; font-size: 22px; }
+  .stat { display: flex; justify-content: space-between; padding: 10px; margin: 5px 0; background: #333; border-radius: 8px; font-size: 18px; }
+  .stat.pick { cursor: pointer; }
+  .stat.pick:hover { background: #e62429; }
+  .stat.chosen { background: #f5b800; color: #000; font-weight: bold; }
+  .hidden { color: #888; font-size: 60px; margin: 40px 0; }
+  #result { font-size: 22px; margin: 12px; min-height: 30px; color: #f5b800; }
+</style>
+</head>
+<body>
+<h1>Avengers Power Cards</h1>
+
+<div id="lobby">
+  <input id="roomInput" placeholder="Room code" />
+  <br>
+  <button id="createBtn">Create Room</button>
+  <button id="joinBtn">Join Room</button>
+</div>
+
+<div id="status"></div>
+<div id="arena"></div>
+<div id="result"></div>
+<button id="dropBtn" style="display:none">Drop</button>
+<button id="nextBtn" style="display:none">Next Round</button>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getDatabase, ref, set, get, onValue, update } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCJ_BfJMiPBIqJth6y8yDZB5MH4G4_1kgM",
+  authDomain: "avengers-7e4cf.firebaseapp.com",
+  databaseURL: "https://avengers-7e4cf-default-rtdb.firebaseio.com",
+  projectId: "avengers-7e4cf",
+  storageBucket: "avengers-7e4cf.firebasestorage.app",
+  messagingSenderId: "655580660858",
+  appId: "1:655580660858:web:9299d038cc9d9f038467c3"
+};
+
+const app = initializeApp(firebaseConfig);
+const database = getDatabase(app);
+
+const characters = {
+  1: { name: "IRON MAN", power: 85, speed: 70, intelligence: 100, strength: 70, durability: 75, combat: 80 },
+  2: { name: "CAPTAIN AMERICA", power: 70, speed: 70, intelligence: 80, strength: 75, durability: 75, combat: 95 },
+  3: { name: "THOR", power: 100, speed: 80, intelligence: 70, strength: 100, durability: 95, combat: 90 },
+  4: { name: "HULK", power: 95, speed: 60, intelligence: 70, strength: 100, durability: 100, combat: 70 },
+  5: { name: "BLACK WIDOW", power: 55, speed: 70, intelligence: 85, strength: 50, durability: 55, combat: 95 },
+  6: { name: "HAWKEYE", power: 55, speed: 65, intelligence: 75, strength: 45, durability: 50, combat: 85 },
+  7: { name: "SPIDER-MAN", power: 75, speed: 90, intelligence: 90, strength: 75, durability: 70, combat: 85 },
+  8: { name: "DOCTOR STRANGE", power: 95, speed: 70, intelligence: 95, strength: 40, durability: 60, combat: 80 },
+  9: { name: "BLACK PANTHER", power: 75, speed: 80, intelligence: 90, strength: 75, durability: 80, combat: 90 },
+  10: { name: "CAPTAIN MARVEL", power: 100, speed: 95, intelligence: 80, strength: 90, durability: 95, combat: 85 },
+  11: { name: "ANT-MAN", power: 60, speed: 70, intelligence: 85, strength: 55, durability: 55, combat: 70 },
+  12: { name: "WASP", power: 60, speed: 75, intelligence: 85, strength: 45, durability: 55, combat: 75 },
+  13: { name: "SCARLET WITCH", power: 100, speed: 80, intelligence: 75, strength: 40, durability: 60, combat: 75 },
+  14: { name: "VISION", power: 90, speed: 85, intelligence: 100, strength: 85, durability: 90, combat: 80 },
+  15: { name: "FALCON", power: 55, speed: 80, intelligence: 70, strength: 50, durability: 55, combat: 80 },
+  16: { name: "WINTER SOLDIER", power: 65, speed: 75, intelligence: 70, strength: 80, durability: 80, combat: 95 },
+  17: { name: "WAR MACHINE", power: 75, speed: 65, intelligence: 80, strength: 65, durability: 75, combat: 80 },
+  18: { name: "STAR-LORD", power: 55, speed: 65, intelligence: 75, strength: 50, durability: 50, combat: 75 },
+  19: { name: "GAMORA", power: 65, speed: 75, intelligence: 75, strength: 70, durability: 70, combat: 95 },
+  20: { name: "DRAX", power: 60, speed: 55, intelligence: 50, strength: 85, durability: 80, combat: 85 },
+  21: { name: "ROCKET", power: 60, speed: 65, intelligence: 95, strength: 35, durability: 40, combat: 75 },
+  22: { name: "GROOT", power: 75, speed: 45, intelligence: 50, strength: 90, durability: 95, combat: 65 },
+  23: { name: "NEBULA", power: 60, speed: 70, intelligence: 75, strength: 70, durability: 75, combat: 85 },
+  24: { name: "MANTIS", power: 50, speed: 55, intelligence: 70, strength: 35, durability: 40, combat: 55 },
+  25: { name: "LOKI", power: 80, speed: 70, intelligence: 95, strength: 60, durability: 70, combat: 75 },
+  26: { name: "OKOYE", power: 55, speed: 70, intelligence: 70, strength: 65, durability: 65, combat: 90 },
+  27: { name: "SHURI", power: 50, speed: 60, intelligence: 100, strength: 35, durability: 40, combat: 60 },
+  28: { name: "NICK FURY", power: 45, speed: 55, intelligence: 95, strength: 40, durability: 45, combat: 80 },
+  29: { name: "WONG", power: 80, speed: 60, intelligence: 90, strength: 40, durability: 55, combat: 70 },
+  30: { name: "SHANG-CHI", power: 70, speed: 85, intelligence: 75, strength: 70, durability: 70, combat: 95 },
+  31: { name: "DEADPOOL", power: 70, speed: 75, intelligence: 70, strength: 70, durability: 95, combat: 90 },
+  32: { name: "WOLVERINE", power: 75, speed: 75, intelligence: 70, strength: 80, durability: 95, combat: 95 },
+  33: { name: "MS. MARVEL", power: 70, speed: 75, intelligence: 75, strength: 60, durability: 65, combat: 70 },
+  34: { name: "MOON KNIGHT", power: 65, speed: 70, intelligence: 75, strength: 65, durability: 70, combat: 90 },
+  35: { name: "YELENA BELOVA", power: 50, speed: 70, intelligence: 80, strength: 50, durability: 55, combat: 90 },
+  36: { name: "SENTRY", power: 100, speed: 95, intelligence: 60, strength: 100, durability: 100, combat: 70 },
+  37: { name: "QUICKSILVER", power: 50, speed: 100, intelligence: 65, strength: 50, durability: 55, combat: 70 },
+  38: { name: "AGATHA HARKNESS", power: 90, speed: 65, intelligence: 95, strength: 35, durability: 55, combat: 70 },
+  39: { name: "DAREDEVIL", power: 55, speed: 70, intelligence: 80, strength: 60, durability: 60, combat: 95 },
+  40: { name: "THANOS", power: 100, speed: 60, intelligence: 95, strength: 100, durability: 100, combat: 90 },
+  41: { name: "ULTRON", power: 85, speed: 75, intelligence: 100, strength: 85, durability: 90, combat: 80 },
+  42: { name: "HELA", power: 95, speed: 80, intelligence: 80, strength: 95, durability: 95, combat: 90 },
+  43: { name: "KILLMONGER", power: 55, speed: 75, intelligence: 85, strength: 70, durability: 70, combat: 95 },
+  44: { name: "RONAN", power: 85, speed: 65, intelligence: 75, strength: 85, durability: 90, combat: 85 },
+  45: { name: "EGO", power: 100, speed: 50, intelligence: 95, strength: 100, durability: 100, combat: 50 },
+  46: { name: "VULTURE", power: 50, speed: 65, intelligence: 70, strength: 55, durability: 50, combat: 65 },
+  47: { name: "MYSTERIO", power: 60, speed: 50, intelligence: 90, strength: 35, durability: 40, combat: 50 },
+  48: { name: "DORMAMMU", power: 100, speed: 80, intelligence: 100, strength: 95, durability: 100, combat: 75 },
+  49: { name: "KANG", power: 85, speed: 70, intelligence: 100, strength: 50, durability: 70, combat: 70 },
+  50: { name: "ZEMO", power: 40, speed: 55, intelligence: 70, strength: 30, durability: 40, combat: 45 },
+  51: { name: "ABOMINATION", power: 70, speed: 50, intelligence: 55, strength: 95, durability: 95, combat: 75 },
+  52: { name: "DOCTOR DOOM", power: 95, speed: 65, intelligence: 100, strength: 65, durability: 85, combat: 85 }
+};
+
+const STATS = ["power", "speed", "intelligence", "strength", "durability", "combat"];
+let myRole = null;
+let roomCode = null;
+let lastRoom = null;
+
+const $ = (id) => document.getElementById(id);
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function roomRef() {
+  return ref(database, "rooms/" + roomCode);
+}
+
+function otherRole(r) {
+  return r === "p1" ? "p2" : "p1";
+}
+
+async function createRoom() {
+  roomCode = $("roomInput").value.trim();
+  if (!roomCode) { alert("Enter a room code"); return; }
+  const ids = shuffle(Object.keys(characters));
+  await set(roomRef(), {
+    p1Deck: ids.slice(0, 26),
+    p2Deck: ids.slice(26),
+    turn: "p1",
+    p2Joined: false,
+    stat: "",
+    phase: "choose"
+  });
+  myRole = "p1";
+  $("lobby").style.display = "none";
+  listenRoom();
+}
+
+async function joinRoom() {
+  roomCode = $("roomInput").value.trim();
+  if (!roomCode) { alert("Enter a room code"); return; }
+  const snap = await get(roomRef());
+  if (!snap.exists()) { alert("Room not found"); return; }
+  await update(roomRef(), { p2Joined: true });
+  myRole = "p2";
+  $("lobby").style.display = "none";
+  listenRoom();
+}
+
+function cardHtml(id, selectable, chosenStat) {
+  const c = characters[id];
+  let html = "<div class='card'><img src='avengers%20card/" + id + ".jpg' alt='" + c.name + "' onerror=\"this.style.display='none'\"><h2>" + c.name + "</h2>";
+  STATS.forEach((s) => {
+    const cls = "stat" + (selectable ? " pick" : "") + (chosenStat === s ? " chosen" : "");
+    html += "<div class='" + cls + "' data-stat='" + s + "'><span>" + s.toUpperCase() + "</span><span>" + c[s] + "</span></div>";
+  });
+  return html + "</div>";
+}
+
+function hiddenCardHtml() {
+  return "<div class='card'><h2>Opponent</h2><div class='hidden'>?</div></div>";
+}
+
+function listenRoom() {
+  onValue(roomRef(), (snap) => {
+    const room = snap.val();
+    if (!room) return;
+    lastRoom = room;
+    render(room);
+  });
+}
+
+function render(room) {
+  const opp = otherRole(myRole);
+  const myDeck = room[myRole + "Deck"] || [];
+  const oppDeck = room[opp + "Deck"] || [];
+  const arena = $("arena");
+  const status = $("status");
+  const result = $("result");
+  const dropBtn = $("dropBtn");
+  const nextBtn = $("nextBtn");
+  dropBtn.style.display = "none";
+  nextBtn.style.display = "none";
+  result.textContent = "";
+
+  if (!room.p2Joined) {
+    status.textContent = "Room " + roomCode + ": waiting for your friend...";
+    arena.innerHTML = "";
+    return;
+  }
+
+  if (myDeck.length === 0 || oppDeck.length === 0) {
+    status.textContent = "Game over";
+    arena.innerHTML = "";
+    result.textContent = myDeck.length === 0 ? "You lost the game" : "You won the game!";
+    return;
+  }
+
+  status.textContent = "Room " + roomCode + " | You: " + myDeck.length + " cards | Opponent: " + oppDeck.length + " cards";
+  const myTurn = room.turn === myRole;
+
+  if (room.phase === "choose") {
+    arena.innerHTML = cardHtml(myDeck[0], myTurn, "") + hiddenCardHtml();
+    result.textContent = myTurn ? "Your turn: tap a stat" : "Waiting for opponent to pick a stat...";
+    if (myTurn) {
+      document.querySelectorAll(".stat.pick").forEach((el) => {
+        el.addEventListener("click", () => chooseStat(el.dataset.stat));
+      });
+    }
+    return;
+  }
+
+  const myCard = characters[myDeck[0]];
+  const oppCard = characters[oppDeck[0]];
+  arena.innerHTML = cardHtml(myDeck[0], false, room.stat) + cardHtml(oppDeck[0], false, room.stat);
+  const iWon = myCard[room.stat] > oppCard[room.stat];
+  const tie = myCard[room.stat] === oppCard[room.stat];
+
+  if (tie) {
+    result.textContent = "Tie on " + room.stat.toUpperCase() + "! Both keep their cards.";
+    nextBtn.style.display = "inline-block";
+  } else if (iWon) {
+    result.textContent = "You win this round! Opponent drops their card.";
+  } else {
+    result.textContent = "You lose this round. Press Drop.";
+    dropBtn.style.display = "inline-block";
+  }
+}
+
+async function chooseStat(stat) {
+  await update(roomRef(), { stat: stat, phase: "reveal" });
+}
+
+async function dropCard() {
+  const room = lastRoom;
+  const opp = otherRole(myRole);
+  const myDeck = [...(room[myRole + "Deck"] || [])];
+  const oppDeck = [...(room[opp + "Deck"] || [])];
+  const dropped = myDeck.shift();
+  const winnerCard = oppDeck.shift();
+  oppDeck.push(winnerCard);
+  oppDeck.push(dropped);
+  const updates = { stat: "", phase: "choose", turn: opp };
+  updates[myRole + "Deck"] = myDeck;
+  updates[opp + "Deck"] = oppDeck;
+  await update(roomRef(), updates);
+}
+
+async function nextRound() {
+  const room = lastRoom;
+  const p1 = [...(room.p1Deck || [])];
+  const p2 = [...(room.p2Deck || [])];
+  p1.push(p1.shift());
+  p2.push(p2.shift());
+  await update(roomRef(), { p1Deck: p1, p2Deck: p2, stat: "", phase: "choose" });
+}
+
+$("createBtn").addEventListener("click", createRoom);
+$("joinBtn").addEventListener("click", joinRoom);
+$("dropBtn").addEventListener("click", dropCard);
+$("nextBtn").addEventListener("click", nextRound);
+</script>
+</body>
+</html>
