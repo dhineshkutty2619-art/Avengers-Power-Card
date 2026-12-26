@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no'>
+<title>Avengers Power Cards</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #fff; text-align: center; overflow: hidden;
+    background: linear-gradient(rgba(0,0,0,.6), rgba(0,0,0,.75)), url('poster.jpeg') center / cover no-repeat fixed, #0b0b12; }
+  h1 { color: #e62429; margin: 6px 0; letter-spacing: 1px; text-shadow: 0 2px 10px #000; }
+  input, button { font-size: 18px; padding: 12px 14px; margin: 6px; border-radius: 10px; border: none; font-family: inherit; }
+  input { width: 80%; max-width: 320px; text-align: center; background: #1c1c28; color: #fff; border: 2px solid #333; }
+  button { background: #e62429; color: #fff; cursor: pointer; font-weight: bold; }
+  button:disabled { opacity: .5; }
+  .screen { display: none; height: 100%; width: 100%; position: absolute; inset: 0; }
+  .screen.active { display: flex; flex-direction: column; }
+
+  /* LOBBY */
+  #lobby { justify-content: center; align-items: center; padding: 16px; }
+  #lobby h1 { font-size: 34px; margin-bottom: 18px; }
+  #waiting { align-items: center; padding: 16px; justify-content: center; }
+  #roomCodeBig { font-size: 52px; font-weight: bold; letter-spacing: 6px; color: #f5b800; margin: 6px 0 14px; text-shadow: 0 0 14px rgba(245,184,0,.5); }
+  #slots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 360px; margin-bottom: 16px; }
+  .slot { background: rgba(20,20,30,.85); border: 2px solid #333; border-radius: 14px; padding: 10px 6px; min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .slot.filled { border-color: #e62429; }
+  .slot .av { width: 62px; height: 62px; border-radius: 50%; object-fit: cover; object-position: top; background: #000; border: 3px solid #f5b800; }
+  .slot .empty { width: 62px; height: 62px; border-radius: 50%; border: 3px dashed #444; display: flex; align-items: center; justify-content: center; font-size: 26px; color: #555; }
+  .slot .nm { margin-top: 8px; font-size: 16px; font-weight: bold; word-break: break-word; }
+  .slot .host { font-size: 11px; color: #f5b800; }
+
+  /* GAME */
+  #game { padding: 8px; }
+  #topbar { display: flex; justify-content: space-between; align-items: center; height: 52px; flex: 0 0 auto; }
+  #timer { font-size: 30px; font-weight: bold; color: #f5b800; font-variant-numeric: tabular-nums; background: rgba(0,0,0,.6); padding: 4px 14px; border-radius: 10px; }
+  #timer.low { color: #ff3b3b; animation: blink 1s infinite; }
+  #startBtn { margin: 0; padding: 10px 18px; }
+  #notice { flex: 0 0 auto; min-height: 22px; font-size: 14px; color: #f5b800; }
+  #center { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; position: relative; }
+  #grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; width: 100%; max-height: 100%; align-content: center; justify-items: center; }
+  #grid.n2 .pcard { max-width: min(44vw, calc((100vh - 300px) * .75)); }
+  #grid.n3 .pcard, #grid.n4 .pcard { max-width: max(90px, min(42vw, calc((100vh - 440px) * .375))); }
+  #grid.n3 .pcell:nth-child(3) { grid-column: 1 / -1; }
+  .pcell { width: 100%; display: flex; flex-direction: column; align-items: center; min-width: 0; }
+  .pcard { width: 100%; max-width: 42vw; aspect-ratio: 3 / 4; border-radius: 12px; border: 3px solid #e62429; background: #14141c; overflow: hidden; position: relative; transition: transform .3s; }
+  .pcard img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+  .pcard .cbot { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 0 3px; background: linear-gradient(transparent, rgba(0,0,0,.92)); }
+  .pcard .cname { font-size: 13px; font-weight: 900; padding: 0 3px 2px; }
+  .cst div { display: flex; justify-content: space-between; font-size: 9px; line-height: 11px; padding: 0 6px; font-weight: bold; }
+  .cst div.hit { background: #f5b800; color: #000; }
+  .pcard .back { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 48px; color: #666; }
+  .pcard.winner { animation: winflash .5s ease-in-out infinite alternate; border-color: #f5b800; z-index: 5; }
+  .pcard.mine { border-color: #3aa0ff; }
+  .pcard.mine.winner { border-color: #f5b800; }
+  .pname { margin: 0 0 3px; font-size: 17px; font-weight: bold; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pcount { margin-top: 2px; font-size: 22px; font-weight: bold; color: #f5b800; line-height: 1; }
+  .pcell.turn .pname { color: #3aff9a; }
+  #pile { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,.75); border: 2px solid #f5b800; border-radius: 10px; padding: 4px 8px; font-size: 12px; display: none; z-index: 6; }
+  #pile b { font-size: 20px; color: #f5b800; display: block; }
+  #bottom { flex: 0 0 auto; display: flex; gap: 6px; align-items: stretch; padding-top: 4px; height: 27vh; min-height: 170px; max-height: 230px; }
+  #nextBox { width: 20vw; max-width: 100px; aspect-ratio: 3 / 4; flex: 0 0 auto; border: 2px solid #3aa0ff; border-radius: 10px; background: #14141c; position: relative; overflow: hidden; align-self: center; }
+  #nextBox img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+  #nextBox .lbl { position: absolute; top: 0; left: 0; right: 0; background: rgba(0,0,0,.75); font-size: 10px; padding: 2px; z-index: 2; }
+  #nextBox .nn { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,.8); font-size: 11px; font-weight: bold; padding: 2px; }
+  #shuffleBtn { flex: 0 0 auto; width: 13vw; min-width: 46px; max-width: 60px; align-self: center; margin: 0; padding: 6px 2px; font-size: 20px; line-height: 1.1; background: #3aa0ff; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  #shuffleBtn span { font-size: 8px; }
+  #statsRow { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; justify-content: center; --c: #e62429; }
+  .bar { display: flex; align-items: stretch; gap: 4px; margin: 0; padding: 0; background: none; border-radius: 0; flex: 1 1 0; min-height: 0; text-align: left; font-weight: bold; color: #fff; }
+  .bar:disabled { opacity: 1; }
+  .bar .bl { width: 34%; max-width: 100px; border: 2px solid #3aa0ff; border-radius: 5px; background: #14141c; font-size: min(11px, 3vw); display: flex; align-items: center; padding: 0 4px; overflow: hidden; }
+  .bar .bt { flex: 1; margin: 3px 0; background: #4a4f63; border-radius: 4px; overflow: hidden; }
+  .bar .bt i { display: block; height: 100%; background: var(--c); }
+  .bar .bp { width: 15%; min-width: 36px; border: 2px solid #3aa0ff; border-radius: 5px; background: #14141c; font-size: min(11px, 3vw); display: flex; align-items: center; justify-content: center; }
+  .bar.live .bl, .bar.live .bp { border-color: #f5b800; }
+  .bar.chosen .bl, .bar.chosen .bp { background: #f5b800; color: #000; border-color: #f5b800; }
+  #statsRow .dropbtn { flex: 1; margin: 0; font-size: 30px; letter-spacing: 3px; }
+  #statsRow .dropbtn .cd { font-size: 22px; background: rgba(0,0,0,.35); border-radius: 50%; padding: 2px 10px; margin-left: 6px; }
+
+  /* END SCREENS */
+  #endScreen { z-index: 60; align-items: center; justify-content: flex-start; padding: 16px; overflow-y: auto; }
+  #endScreen.win { background: radial-gradient(circle at center, #3a2a00, #0b0b12 75%); }
+  #endScreen.lose { background: #ff1a1a; }
+  #emblem { width: 180px; height: 180px; margin-top: 12px; animation: goldflash .8s ease-in-out infinite alternate; }
+  #endTitle { font-size: 34px; font-weight: bold; margin: 6px 0 12px; }
+  #endScreen.win #endTitle { color: #f5b800; text-shadow: 0 0 18px rgba(245,184,0,.8); animation: goldflash .8s ease-in-out infinite alternate; }
+  #loseWord { font-size: 84px; font-weight: 900; color: #fff; margin: 40px 0 10px; letter-spacing: 6px; text-shadow: 0 4px 20px rgba(0,0,0,.5); }
+  #ashCanvas { position: fixed; inset: 0; pointer-events: none; z-index: 61; }
+  #board { width: 100%; max-width: 360px; background: rgba(0,0,0,.55); border-radius: 14px; padding: 10px; margin: 10px 0; position: relative; z-index: 62; }
+  .brow { display: flex; justify-content: space-between; align-items: center; padding: 8px 6px; font-size: 18px; border-bottom: 1px solid rgba(255,255,255,.15); }
+  .brow:last-child { border-bottom: none; }
+  .brow .pl { color: #f5b800; font-weight: bold; width: 70px; text-align: left; font-size: 14px; }
+  .brow .bn { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; }
+  .brow .bc { font-weight: bold; font-size: 22px; }
+  #playAgainBtn { position: relative; z-index: 62; font-size: 22px; padding: 14px 30px; margin-bottom: 24px; }
+  #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
+  #soundBtn { position: fixed; top: 10px; right: 10px; z-index: 70; margin: 0; padding: 8px 12px; font-size: 22px; background: rgba(0,0,0,.7); border: 2px solid #f5b800; }
+  .pcard .winstat { position: absolute; top: 0; left: 0; right: 0; background: #f5b800; color: #000; font-size: 13px; font-weight: 900; padding: 4px 2px; z-index: 2; }
+  #notice.won { font-size: 19px; font-weight: 900; }
+
+  @keyframes blink { 50% { opacity: .45; } }
+  @keyframes winflash { from { transform: scale(1.08); box-shadow: 0 0 10px #f5b800; } to { transform: scale(1.16); box-shadow: 0 0 34px #fff27a; } }
+  @keyframes goldflash { from { opacity: .55; filter: drop-shadow(0 0 4px #f5b800); } to { opacity: 1; filter: drop-shadow(0 0 26px #ffd84a); } }
+</style>
+</head>
+<body>
+
+<button id='soundBtn' type='button' aria-label='Sound on or off'>🔊</button>
+
+<!-- LOBBY -->
+<div id='lobby' class='screen active'>
+  <h1>Avengers Power Cards</h1>
+  <input id='nameInput' placeholder='Your name' maxlength='12' autocomplete='off' />
+  <input id='roomInput' placeholder='Room code' maxlength='12' autocomplete='off' />
+  <div>
+    <button id='createBtn'>Create Room</button>
+    <button id='joinBtn'>Join Room</button>
+  </div>
+  <div id='lobbyMsg' style='min-height:22px;color:#f5b800;margin-top:8px'></div>
+</div>
+
+<!-- WAITING LOBBY -->
+<div id='waiting' class='screen'>
+  <div>ROOM CODE</div>
+  <div id='roomCodeBig'></div>
+  <div id='slots'></div>
+  <button id='hostStartBtn' style='display:none'>Start</button>
+  <div id='waitMsg' style='color:#aaa'></div>
+</div>
+
+<!-- GAME -->
+<div id='game' class='screen'>
+  <div id='topbar'>
+    <div id='timer'>15:00</div>
+    <button id='startBtn' style='display:none'>Start</button>
+  </div>
+  <div id='notice'></div>
+  <div id='center'>
+    <div id='pile'></div>
+    <div id='grid'></div>
+  </div>
+  <div id='bottom'>
+    <div id='nextBox'><div class='lbl'>NEXT CARD</div></div>
+    <button id='shuffleBtn' type='button'>🔀<span>SHUFFLE</span></button>
+    <div id='statsRow'></div>
+  </div>
+</div>
+
+<!-- END -->
+<div id='endScreen' class='screen'>
+  <svg id='emblem' viewBox='0 0 200 200' style='display:none'>
+    <defs>
+      <linearGradient id='gold' x1='0' y1='0' x2='0' y2='1'>
+        <stop offset='0' stop-color='#fff3a0'/><stop offset='.5' stop-color='#f5b800'/><stop offset='1' stop-color='#a06a00'/>
+      </linearGradient>
+    </defs>
+    <circle cx='100' cy='100' r='92' fill='none' stroke='url(#gold)' stroke-width='8'/>
+    <circle cx='100' cy='100' r='80' fill='rgba(0,0,0,.35)'/>
+    <path d='M100 28 L158 160 L132 160 L100 86 L68 160 L42 160 Z' fill='url(#gold)'/>
+    <path d='M70 126 Q100 104 130 126 L124 142 Q100 126 76 142 Z' fill='url(#gold)'/>
+  </svg>
+  <div id='loseWord' style='display:none'>LOSE</div>
+  <div id='endTitle'></div>
+  <div id='board'></div>
+  <button id='playAgainBtn'>Play Again</button>
+</div>
+<canvas id='confetti'></canvas>
+<canvas id='ashCanvas' style='display:none'></canvas>
+
+<audio id='bgm' src='music.mp3' loop preload='auto'></audio>
+<audio id='winSnd' src='win.mp3' preload='auto'></audio>
+<audio id='loseSnd' src='lose.mp3' preload='auto'></audio>
+
+<!-- PART 1 ENDS HERE. THE SCRIPT CONTINUES BELOW IN THE NEXT STEP. --><script type='module'>
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
+import { getDatabase, ref, set, get, onValue, update } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js';
+
+const firebaseConfig = {
+  apiKey: 'AIzaSyCJ_BfJMiPBIqJth6y8yDZB5MH4G4_1kgM',
+  authDomain: 'avengers-7e4cf.firebaseapp.com',
+  databaseURL: 'https://avengers-7e4cf-default-rtdb.firebaseio.com',
+  projectId: 'avengers-7e4cf',
+  storageBucket: 'avengers-7e4cf.firebasestorage.app',
+  messagingSenderId: '655580660858',
+  appId: '1:655580660858:web:9299d038cc9d9f038467c3'
+};
+
+const app = initializeApp(firebaseConfig);
+const database = getDatabase(app);
+
+const characters = {
+  1: { name: 'IRON MAN', power: 85, speed: 70, intelligence: 100, strength: 70, durability: 75, combat: 80 },
+  2: { name: 'CAPTAIN AMERICA', power: 70, speed: 70, intelligence: 80, strength: 75, durability: 75, combat: 95 },
+  3: { name: 'THOR', power: 100, speed: 80, intelligence: 70, strength: 100, durability: 95, combat: 90 },
+  4: { name: 'HULK', power: 95, speed: 60, intelligence: 70, strength: 100, durability: 100, combat: 70 },
+  5: { name: 'BLACK WIDOW', power: 55, speed: 70, intelligence: 85, strength: 50, durability: 55, combat: 95 },
+  6: { name: 'HAWKEYE', power: 55, speed: 65, intelligence: 75, strength: 45, durability: 50, combat: 85 },
+  7: { name: 'SPIDER-MAN', power: 75, speed: 90, intelligence: 90, strength: 75, durability: 70, combat: 85 },
+  8: { name: 'DOCTOR STRANGE', power: 95, speed: 70, intelligence: 95, strength: 40, durability: 60, combat: 80 },
+  9: { name: 'BLACK PANTHER', power: 75, speed: 80, intelligence: 90, strength: 75, durability: 80, combat: 90 },
+  10: { name: 'CAPTAIN MARVEL', power: 100, speed: 95, intelligence: 80, strength: 90, durability: 95, combat: 85 },
+  11: { name: 'ANT-MAN', power: 60, speed: 70, intelligence: 85, strength: 55, durability: 55, combat: 70 },
+  12: { name: 'WASP', power: 60, speed: 75, intelligence: 85, strength: 45, durability: 55, combat: 75 },
+  13: { name: 'SCARLET WITCH', power: 100, speed: 80, intelligence: 75, strength: 40, durability: 60, combat: 75 },
+  14: { name: 'VISION', power: 90, speed: 85, intelligence: 100, strength: 85, durability: 90, combat: 80 },
+  15: { name: 'FALCON', power: 55, speed: 80, intelligence: 70, strength: 50, durability: 55, combat: 80 },
+  16: { name: 'WINTER SOLDIER', power: 65, speed: 75, intelligence: 70, strength: 80, durability: 80, combat: 95 },
+  17: { name: 'WAR MACHINE', power: 75, speed: 65, intelligence: 80, strength: 65, durability: 75, combat: 80 },
+  18: { name: 'STAR-LORD', power: 55, speed: 65, intelligence: 75, strength: 50, durability: 50, combat: 75 },
+  19: { name: 'GAMORA', power: 65, speed: 75, intelligence: 75, strength: 70, durability: 70, combat: 95 },
+  20: { name: 'DRAX', power: 60, speed: 55, intelligence: 50, strength: 85, durability: 80, combat: 85 },
+  21: { name: 'ROCKET', power: 60, speed: 65, intelligence: 95, strength: 35, durability: 40, combat: 75 },
+  22: { name: 'GROOT', power: 75, speed: 45, intelligence: 50, strength: 90, durability: 95, combat: 65 },
+  23: { name: 'NEBULA', power: 60, speed: 70, intelligence: 75, strength: 70, durability: 75, combat: 85 },
+  24: { name: 'MANTIS', power: 50, speed: 55, intelligence: 70, strength: 35, durability: 40, combat: 55 },
+  25: { name: 'LOKI', power: 80, speed: 70, intelligence: 95, strength: 60, durability: 70, combat: 75 },
+  26: { name: 'OKOYE', power: 55, speed: 70, intelligence: 70, strength: 65, durability: 65, combat: 90 },
+  27: { name: 'SHURI', power: 50, speed: 60, intelligence: 100, strength: 35, durability: 40, combat: 60 },
+  28: { name: 'NICK FURY', power: 45, speed: 55, intelligence: 95, strength: 40, durability: 45, combat: 80 },
+  29: { name: 'WONG', power: 80, speed: 60, intelligence: 90, strength: 40, durability: 55, combat: 70 },
+  30: { name: 'SHANG-CHI', power: 70, speed: 85, intelligence: 75, strength: 70, durability: 70, combat: 95 },
+  31: { name: 'DEADPOOL', power: 70, speed: 75, intelligence: 70, strength: 70, durability: 95, combat: 90 },
+  32: { name: 'WOLVERINE', power: 75, speed: 75, intelligence: 70, strength: 80, durability: 95, combat: 95 },
+  33: { name: 'MS. MARVEL', power: 70, speed: 75, intelligence: 75, strength: 60, durability: 65, combat: 70 },
+  34: { name: 'MOON KNIGHT', power: 65, speed: 70, intelligence: 75, strength: 65, durability: 70, combat: 90 },
+  35: { name: 'YELENA BELOVA', power: 50, speed: 70, intelligence: 80, strength: 50, durability: 55, combat: 90 },
+  36: { name: 'SENTRY', power: 100, speed: 95, intelligence: 60, strength: 100, durability: 100, combat: 70 },
+  37: { name: 'QUICKSILVER', power: 50, speed: 100, intelligence: 65, strength: 50, durability: 55, combat: 70 },
+  38: { name: 'AGATHA HARKNESS', power: 90, speed: 65, intelligence: 95, strength: 35, durability: 55, combat: 70 },
+  39: { name: 'DAREDEVIL', power: 55, speed: 70, intelligence: 80, strength: 60, durability: 60, combat: 95 },
+  40: { name: 'THANOS', power: 100, speed: 60, intelligence: 95, strength: 100, durability: 100, combat: 90 },
+  41: { name: 'ULTRON', power: 85, speed: 75, intelligence: 100, strength: 85, durability: 90, combat: 80 },
+  42: { name: 'HELA', power: 95, speed: 80, intelligence: 80, strength: 95, durability: 95, combat: 90 },
+  43: { name: 'KILLMONGER', power: 55, speed: 75, intelligence: 85, strength: 70, durability: 70, combat: 95 },
+  44: { name: 'RONAN', power: 85, speed: 65, intelligence: 75, strength: 85, durability: 90, combat: 85 },
+  45: { name: 'EGO', power: 100, speed: 50, intelligence: 95, strength: 100, durability: 100, combat: 50 },
+  46: { name: 'VULTURE', power: 50, speed: 65, intelligence: 70, strength: 55, durability: 50, combat: 65 },
+  47: { name: 'MYSTERIO', power: 60, speed: 50, intelligence: 90, strength: 35, durability: 40, combat: 50 },
+  48: { name: 'DORMAMMU', power: 100, speed: 80, intelligence: 100, strength: 95, durability: 100, combat: 75 },
+  49: { name: 'KANG', power: 85, speed: 70, intelligence: 100, strength: 50, durability: 70, combat: 70 },
+  50: { name: 'ZEMO', power: 40, speed: 55, intelligence: 70, strength: 30, durability: 40, combat: 45 },
+  51: { name: 'ABOMINATION', power: 70, speed: 50, intelligence: 55, strength: 95, durability: 95, combat: 75 },
+  52: { name: 'DOCTOR DOOM', power: 95, speed: 65, intelligence: 100, strength: 65, durability: 85, combat: 85 }
+};
+
+const STATS = ['power', 'speed', 'intelligence', 'strength', 'durability', 'combat'];
+const GAME_SECONDS = 15 * 60;
+const MAX_PLAYERS = 4;
+const SLOTS = ['p1', 'p2', 'p3', 'p4'];
+
+/* ---------- POWER CHANGES ---------- */
+/* Doctor Doom: +8 on all six stats. Weak characters: +15 on their single best stat. Max 100. */
+const WEAK = ['HAWKEYE', 'ANT-MAN', 'WASP', 'FALCON', 'STAR-LORD', 'ROCKET', 'MANTIS', 'SHURI', 'NICK FURY', 'WONG', 'YELENA BELOVA', 'QUICKSILVER', 'VULTURE', 'MYSTERIO', 'ZEMO'];
+Object.values(characters).forEach((c) => {
+  if (c.name === 'DOCTOR DOOM') {
+    STATS.forEach((s) => { c[s] = Math.min(100, c[s] + 8); });
+  } else if (WEAK.indexOf(c.name) >= 0) {
+    let best = STATS[0];
+    STATS.forEach((s) => { if (c[s] > c[best]) best = s; });
+    c[best] = Math.min(100, c[best] + 15);
+  }
+});
+
+/* Card colour for each character (used to colour the power bars) */
+const COLORS = {
+  1: '#d22b2b', 2: '#2a6fd6', 3: '#d9a521', 4: '#3a9a3a', 5: '#5a5a66', 6: '#7a56c0', 7: '#d22b2b', 8: '#a8283a', 9: '#5b4a8a', 10: '#2a6fd6',
+  11: '#d22b2b', 12: '#d9a521', 13: '#c2185b', 14: '#3aa57a', 15: '#c0392b', 16: '#6b7280', 17: '#7b8794', 18: '#b8472a', 19: '#2f9e6e', 20: '#4a8f4a',
+  21: '#c9772b', 22: '#7a5a32', 23: '#2a6fd6', 24: '#3fae9a', 25: '#2e8b57', 26: '#b3261e', 27: '#7a56c0', 28: '#4b5563', 29: '#c9772b', 30: '#c9a227',
+  31: '#c4161c', 32: '#e0b400', 33: '#e0457b', 34: '#9aa0aa', 35: '#4b5563', 36: '#e6c200', 37: '#8aa4c8', 38: '#7a3fb0', 39: '#b3261e', 40: '#8e4fc0',
+  41: '#8a97a8', 42: '#2e8b57', 43: '#5b4a8a', 44: '#3a6ea5', 45: '#d9822b', 46: '#3f7f4f', 47: '#2a9d8f', 48: '#6a3fd0', 49: '#3a8f5a', 50: '#6b4f9a',
+  51: '#4a9a3a', 52: '#3f8f5a'
+};
+
+let myRole = null;
+let myName = '';
+let roomCode = null;
+let lastRoom = null;
+let unsub = null;
+let timerInt = null;
+let lastRevealKey = '';
+let endShownFor = '';
+let busy = false;
+let resolvedKey = '';
+/* auto drop */
+let dropKey = '';
+let dropDeadline = 0;
+let dropInt = null;
+
+const $ = (id) => document.getElementById(id);
+const bgm = $('bgm'), winSnd = $('winSnd'), loseSnd = $('loseSnd');
+bgm.volume = 0.25;
+
+/* hide any picture that fails to load */
+document.addEventListener('error', (e) => {
+  if (e.target && e.target.tagName === 'IMG') e.target.style.visibility = 'hidden';
+}, true);
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+function roomRef() { return ref(database, 'rooms/' + roomCode); }
+function showScreen(id) {
+  ['lobby', 'waiting', 'game', 'endScreen'].forEach((s) => $(s).classList.remove('active'));
+  $(id).classList.add('active');
+}
+function imgSrc(id) { return 'avengers%20card/' + id + '.jpg'; }
+function safeName(n) {
+  return String(n || '').replace(/[<>&]/g, '').split(String.fromCharCode(34)).join('').split(String.fromCharCode(39)).join('').trim().slice(0, 12);
+}
+function playersOf(room) {
+  const out = [];
+  SLOTS.forEach((r) => { if (room.players && room.players[r]) out.push({ role: r, name: room.players[r].name }); });
+  return out;
+}
+function deckOf(room, r) { return (room.decks && room.decks[r]) ? Object.values(room.decks[r]) : []; }
+function nameOf(room, r) { return (room.players && room.players[r]) ? room.players[r].name : 'Player'; }
+function fmt(sec) {
+  sec = Math.max(0, sec);
+  return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+}
+function randId(excludeIds) {
+  const ids = Object.keys(characters).filter((i) => !excludeIds.includes(i));
+  return Number((ids.length ? ids : Object.keys(characters))[Math.floor(Math.random() * (ids.length || 52))]);
+}
+
+/* ---------- ROOM CREATE / JOIN ---------- */
+async function createRoom() {
+  myName = safeName($('nameInput').value);
+  roomCode = $('roomInput').value.trim();
+  if (!myName) { $('lobbyMsg').textContent = 'Enter your name'; return; }
+  if (!roomCode) { $('lobbyMsg').textContent = 'Enter a room code'; return; }
+  bgm.play().catch(() => {});
+  await set(roomRef(), {
+    host: 'p1',
+    status: 'waiting',
+    players: { p1: { name: myName } },
+    turn: 'p1',
+    phase: 'choose',
+    stat: '',
+    pile: [],
+    created: Date.now()
+  });
+  myRole = 'p1';
+  listenRoom();
+}
+
+async function joinRoom() {
+  myName = safeName($('nameInput').value);
+  roomCode = $('roomInput').value.trim();
+  if (!myName) { $('lobbyMsg').textContent = 'Enter your name'; return; }
+  if (!roomCode) { $('lobbyMsg').textContent = 'Enter a room code'; return; }
+  bgm.play().catch(() => {});
+  const snap = await get(roomRef());
+  if (!snap.exists()) { $('lobbyMsg').textContent = 'Room not found'; return; }
+  const room = snap.val();
+  if (room.status && room.status !== 'waiting') { $('lobbyMsg').textContent = 'Game already started'; return; }
+  const taken = SLOTS.filter((r) => room.players && room.players[r]);
+  if (taken.length >= MAX_PLAYERS) { $('lobbyMsg').textContent = 'Room is full (max 4)'; return; }
+  const slot = SLOTS.find((r) => !taken.includes(r));
+  await update(ref(database, 'rooms/' + roomCode + '/players'), { [slot]: { name: myName } });
+  myRole = slot;
+  listenRoom();
+}
+
+function listenRoom() {
+  if (unsub) unsub();
+  unsub = onValue(roomRef(), (snap) => {
+    const room = snap.val();
+    if (!room) return;
+    lastRoom = room;
+    render(room);
+  });
+}
+
+/* ---------- HOST START ---------- */
+async function startGame() {
+  const room = lastRoom;
+  if (!room || room.host !== myRole) return;
+  const ps = playersOf(room);
+  if (ps.length < 2) { $('waitMsg').textContent = 'Need at least 2 players'; return; }
+  const ids = shuffle(Object.keys(characters));
+  const per = Math.floor(52 / ps.length);
+  const decks = {};
+  ps.forEach((p, i) => { decks[p.role] = ids.slice(i * per, (i + 1) * per).map(Number); });
+  const nextCards = {};
+  ps.forEach((p) => { nextCards[p.role] = randId([]); });
+  await update(roomRef(), {
+    status: 'playing',
+    decks: decks,
+    nextCards: nextCards,
+    shuffled: null,
+    startAt: Date.now(),
+    turn: ps[0].role,
+    phase: 'choose',
+    stat: '',
+    pile: [],
+    drops: null,
+    roundId: 1,
+    result: null,
+    ended: false
+  });
+}/* ---------- ROUND LOGIC ---------- */
+async function chooseStat(stat) {
+  const room = lastRoom;
+  if (!room || room.turn !== myRole || room.phase !== 'choose' || busy) return;
+  busy = true;
+  const ps = playersOf(room).filter((p) => deckOf(room, p.role).length > 0);
+  let best = -1, winners = [];
+  const tops = {};
+  ps.forEach((p) => {
+    const id = deckOf(room, p.role)[0];
+    tops[p.role] = id;
+    const v = characters[id][stat];
+    if (v > best) { best = v; winners = [p.role]; }
+    else if (v === best) winners.push(p.role);
+  });
+  const result = { stat: stat, tops: tops, winner: winners.length === 1 ? winners[0] : 'draw' };
+  try {
+    await update(roomRef(), { stat: stat, phase: 'reveal', result: result, drops: null });
+  } finally {
+    busy = false;
+  }
+}
+
+/* ---------- SHUFFLE: once per player per game ---------- */
+async function shuffleMine() {
+  const room = lastRoom;
+  if (!room || room.phase !== 'choose') return;
+  if (room.shuffled && room.shuffled[myRole]) return;
+  const d = shuffle(deckOf(room, myRole).slice());
+  if (d.length < 2) return;
+  const upd = {};
+  upd['decks/' + myRole] = d;
+  upd['nextCards/' + myRole] = d[1];
+  upd['shuffled/' + myRole] = true;
+  await update(roomRef(), upd);
+}
+
+/* Losers press DROP; then the winner's client moves the cards exactly once */
+async function dropCard() {
+  const room = lastRoom;
+  if (!room || room.phase !== 'reveal' || !room.result) return;
+  await update(ref(database, 'rooms/' + roomCode + '/drops'), { [myRole]: true });
+}
+
+function losersOf(res) {
+  return res.winner === 'draw' ? [] : Object.keys(res.tops).filter((r) => r !== res.winner);
+}
+
+/* ---------- AUTO DROP: 3 seconds after the reveal ---------- */
+function stopDropTimer() { clearInterval(dropInt); dropInt = null; }
+function dropTick() {
+  const room = lastRoom;
+  const btn = $('dropBtn');
+  if (!btn || !room || room.phase !== 'reveal' || !room.result || (room.startAt + ':' + room.roundId) !== dropKey || (room.drops && room.drops[myRole])) {
+    stopDropTimer();
+    return;
+  }
+  const left = Math.ceil((dropDeadline - Date.now()) / 1000);
+  if (left <= 0) {
+    stopDropTimer();
+    btn.disabled = true;
+    btn.textContent = 'DROPPED';
+    dropCard().catch(() => { btn.disabled = false; });
+    return;
+  }
+  btn.innerHTML = 'DROP <span class=cd>' + left + '</span>';
+}
+
+function resolveRound() {
+  const room = lastRoom;
+  if (!room || room.phase !== 'reveal' || !room.result) return;
+  const res = room.result;
+  const draw = res.winner === 'draw';
+  if ((draw ? room.turn : res.winner) !== myRole) return;
+  if (!losersOf(res).every((r) => room.drops && room.drops[r])) return;
+  const key = room.startAt + ':' + room.roundId;
+  if (key === resolvedKey) return;
+  resolvedKey = key;
+  const ps = playersOf(room);
+  const decks = {};
+  const pile = room.pile ? Object.values(room.pile) : [];
+  ps.forEach((p) => { decks[p.role] = deckOf(room, p.role); });
+  const nextCards = Object.assign({}, room.nextCards || {});
+  const played = Object.keys(res.tops);
+
+  if (res.winner === 'draw') {
+    played.forEach((r) => { pile.push(decks[r].shift()); });
+    // nobody takes cards; the pile grows and the next round's winner takes all of it
+  } else {
+    const won = [];
+    played.forEach((r) => { won.push(decks[r].shift()); });
+    const gain = won.concat(pile);
+    decks[res.winner] = decks[res.winner].concat(gain);
+    pile.length = 0;
+  }
+  // next card preview: each player's real upcoming card
+  ps.forEach((p) => {
+    const d = decks[p.role];
+    nextCards[p.role] = d.length > 1 ? d[1] : (d.length ? d[0] : randId([]));
+  });
+
+  const alive = ps.filter((p) => decks[p.role].length > 0);
+  const upd = { decks: decks, pile: pile, nextCards: nextCards, phase: 'choose', stat: '', result: null, drops: null, roundId: (room.roundId || 1) + 1 };
+  upd.turn = res.winner === 'draw' ? room.turn : res.winner;
+  if (!decks[upd.turn] || decks[upd.turn].length === 0) {
+    const nxt = alive[0];
+    upd.turn = nxt ? nxt.role : room.turn;
+  }
+  if (alive.length <= 1) { upd.ended = true; upd.status = 'finished'; }
+  // a draw has no DROP, so pause to let everyone see the cards
+  setTimeout(() => {
+    update(roomRef(), upd).catch(() => { resolvedKey = ''; });
+  }, draw ? 2600 : 600);
+}
+
+async function endByTimer() {
+  const room = lastRoom;
+  if (!room || room.host !== myRole || room.ended) return;
+  await update(roomRef(), { ended: true, status: 'finished' });
+}
+
+async function playAgain() {
+  const room = lastRoom;
+  if (!room) return;
+  if (room.host === myRole) {
+    await update(roomRef(), { status: 'waiting', ended: false, decks: null, shuffled: null, pile: [], phase: 'choose', stat: '', result: null, drops: null, startAt: null });
+  }
+  endShownFor = '';
+  $('ashCanvas').style.display = 'none';
+  showScreen('waiting');
+}/* ---------- CONFETTI ---------- */
+function confettiBurst() {
+  const cv = $('confetti');
+  cv.width = innerWidth; cv.height = innerHeight;
+  const ctx = cv.getContext('2d');
+  const colors = ['#f5b800', '#e62429', '#3aa0ff', '#3aff9a', '#ff6bd6', '#ffffff'];
+  const parts = [];
+  for (let side = 0; side < 2; side++) {
+    for (let i = 0; i < 70; i++) {
+      const ang = (side ? Math.PI - 0.3 - Math.random() * 0.9 : 0.3 + Math.random() * 0.9) * -1;
+      const sp = 9 + Math.random() * 11;
+      parts.push({ x: side ? cv.width : 0, y: cv.height * 0.7, vx: Math.cos(ang) * sp * (side ? -1 : 1) * (side ? -1 : 1), vy: Math.sin(ang) * sp,
+        w: 6 + Math.random() * 6, h: 10 + Math.random() * 8, r: Math.random() * 6, vr: (Math.random() - .5) * .4,
+        c: colors[Math.floor(Math.random() * colors.length)] });
+    }
+  }
+  let frames = 0;
+  (function tick() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    parts.forEach((p) => {
+      p.x += p.vx; p.y += p.vy; p.vy += 0.35; p.vx *= 0.99; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore();
+    });
+    if (++frames < 130) requestAnimationFrame(tick); else ctx.clearRect(0, 0, cv.width, cv.height);
+  })();
+}
+
+/* ---------- ASH (snap) EFFECT ---------- */
+function ashSnap() {
+  const cv = $('ashCanvas');
+  cv.style.display = 'block';
+  cv.width = innerWidth; cv.height = innerHeight;
+  const ctx = cv.getContext('2d');
+  const parts = [];
+  for (let i = 0; i < 700; i++) {
+    parts.push({ x: Math.random() * cv.width, y: Math.random() * cv.height, s: 1 + Math.random() * 3.2,
+      delay: Math.random() * 90, vx: 0.6 + Math.random() * 2.4, vy: -0.4 - Math.random() * 1.8,
+      a: 0, g: Math.random() * 60 + 30 });
+  }
+  let f = 0;
+  (function tick() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    parts.forEach((p) => {
+      if (f < p.delay) { return; }
+      p.x += p.vx + (Math.random() - .5); p.y += p.vy; p.a = Math.min(1, p.a + .04);
+      const life = (f - p.delay);
+      const alpha = Math.max(0, p.a - life / 260);
+      ctx.fillStyle = 'rgba(' + (40 + p.g) + ',' + (30 + p.g / 2) + ',' + (30 + p.g / 2) + ',' + alpha + ')';
+      ctx.fillRect(p.x, p.y, p.s, p.s);
+    });
+    if (++f < 420) requestAnimationFrame(tick);
+  })();
+  // dissolve the page itself
+  const es = $('endScreen');
+  es.style.transition = 'none';
+  setTimeout(() => { es.style.transition = 'background 4s ease, opacity 4s ease'; }, 20);
+}
+
+/* ---------- VOICE: winner name only ---------- */
+function speakWinner(room) {
+  if (!soundOn || !('speechSynthesis' in window)) return;
+  try {
+    const w = room.result.winner;
+    const text = w === 'draw' ? 'Draw' : nameOf(room, w);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  } catch (e) {}
+}
+
+/* ---------- RENDER ---------- */
+function render(room) {
+  if (!room.status || room.status === 'waiting') { renderWaiting(room); return; }
+  if (room.ended || room.status === 'finished') { renderEnd(room); return; }
+  renderGame(room);
+}
+
+function renderWaiting(room) {
+  clearInterval(timerInt);
+  stopDropTimer();
+  showScreen('waiting');
+  $('roomCodeBig').textContent = roomCode;
+  const ps = playersOf(room);
+  const slots = $('slots');
+  slots.innerHTML = '';
+  SLOTS.forEach((r, i) => {
+    const p = room.players && room.players[r];
+    const d = document.createElement('div');
+    d.className = 'slot' + (p ? ' filled' : '');
+    if (p) {
+      const hero = ((p.name.length * 7 + i * 13) % 52) + 1;
+      d.innerHTML = '<img class=av src=' + imgSrc(hero) + '><div class=nm></div>' + (room.host === r ? '<div class=host>HOST</div>' : '');
+      d.querySelector('.nm').textContent = p.name;
+    } else {
+      d.innerHTML = '<div class=empty>?</div><div class=nm style=color:#555>Waiting...</div>';
+    }
+    slots.appendChild(d);
+  });
+  const isHost = room.host === myRole;
+  $('hostStartBtn').style.display = isHost ? 'inline-block' : 'none';
+  $('hostStartBtn').disabled = ps.length < 2;
+  $('waitMsg').textContent = isHost ? (ps.length < 2 ? 'Waiting for at least one more player...' : ps.length + ' players ready') : 'Waiting for host to press Start...';
+}function renderGame(room) {
+  showScreen('game');
+  endShownFor = '';
+  $('endScreen').classList.remove('win', 'lose');
+  $('ashCanvas').style.display = 'none';
+  const ps = playersOf(room);
+  $('startBtn').style.display = 'none';
+  const me = myRole;
+  const myDeck = deckOf(room, me);
+
+  // timer (starts only after host pressed Start)
+  clearInterval(timerInt);
+  const tick = () => {
+    const left = GAME_SECONDS - Math.floor((Date.now() - room.startAt) / 1000);
+    $('timer').textContent = fmt(left);
+    $('timer').classList.toggle('low', left <= 60);
+    if (left <= 0) { clearInterval(timerInt); endByTimer(); }
+  };
+  tick();
+  timerInt = setInterval(tick, 500);
+
+  // pile
+  const pile = room.pile ? Object.values(room.pile) : [];
+  const pileEl = $('pile');
+  if (pile.length) { pileEl.style.display = 'block'; pileEl.innerHTML = 'PILE<b>' + pile.length + '</b>'; }
+  else pileEl.style.display = 'none';
+
+  // grid of player cards: name above, card, card count below
+  const grid = $('grid');
+  grid.innerHTML = '';
+  grid.className = 'n' + ps.length;
+  const revealing = room.phase === 'reveal' && room.result;
+  ps.forEach((p) => {
+    const deck = deckOf(room, p.role);
+    const isMine = p.role === me;
+    const cell = document.createElement('div');
+    cell.className = 'pcell' + (room.turn === p.role ? ' turn' : '');
+    const nm = document.createElement('div');
+    nm.className = 'pname';
+    nm.textContent = p.name + (isMine ? ' (you)' : '');
+    const card = document.createElement('div');
+    card.className = 'pcard' + (isMine ? ' mine' : '') + (revealing && room.result.winner === p.role ? ' winner' : '');
+    if (deck.length === 0) {
+      card.innerHTML = '<div class=back>X</div>';
+    } else if (isMine || revealing) {
+      const id = revealing ? room.result.tops[p.role] : deck[0];
+      if (id) {
+        const c = characters[id];
+        let st = '';
+        let win = '';
+        if (revealing) {
+          st = '<div class=cst>' + STATS.map((s) => '<div class=' + (room.result.stat === s ? 'hit' : 'x') + '><span>' + s.toUpperCase() + '</span><b>' + c[s] + '</b></div>').join('') + '</div>';
+          if (room.result.winner === p.role) win = '<div class=winstat>' + room.result.stat.toUpperCase() + ' ' + c[room.result.stat] + '</div>';
+        }
+        card.innerHTML = '<img src=' + imgSrc(id) + '><div class=cbot><div class=cname>' + c.name + '</div>' + st + '</div>' + win;
+      } else {
+        card.innerHTML = '<div class=back>?</div>';
+      }
+    } else {
+      card.innerHTML = '<div class=back>?</div>';
+    }
+    const cnt = document.createElement('div');
+    cnt.className = 'pcount';
+    cnt.textContent = deck.length;
+    cell.appendChild(nm);
+    cell.appendChild(card);
+    cell.appendChild(cnt);
+    grid.appendChild(cell);
+  });
+
+  // power bars (my current card) - these are the stat buttons
+  const row = $('statsRow');
+  row.innerHTML = '';
+  const myTurn = room.turn === me && room.phase === 'choose' && myDeck.length > 0;
+  const myId = myDeck.length ? myDeck[0] : null;
+  const myTop = myId ? characters[myId] : null;
+  row.style.setProperty('--c', myId ? COLORS[myId] : '#e62429');
+  const mustDrop = revealing && losersOf(room.result).includes(me);
+  const dropped = !!(room.drops && room.drops[me]);
+  if (mustDrop) {
+    const d = document.createElement('button');
+    d.id = 'dropBtn';
+    d.className = 'dropbtn';
+    d.disabled = dropped;
+    if (dropped) {
+      stopDropTimer();
+      d.textContent = 'DROPPED';
+    } else {
+      const k = room.startAt + ':' + room.roundId;
+      if (dropKey !== k) { dropKey = k; dropDeadline = Date.now() + 3000; stopDropTimer(); }
+      if (!dropInt) dropInt = setInterval(dropTick, 200);
+      const left = Math.max(1, Math.ceil((dropDeadline - Date.now()) / 1000));
+      d.innerHTML = 'DROP <span class=cd>' + left + '</span>';
+    }
+    d.addEventListener('click', () => { d.disabled = true; dropCard().catch(() => { d.disabled = false; }); });
+    row.appendChild(d);
+  } else {
+    stopDropTimer();
+    STATS.forEach((s) => {
+      const b = document.createElement('button');
+      b.className = 'bar' + (myTurn ? ' live' : '') + (revealing && room.result.stat === s ? ' chosen' : '');
+      const v = myTop ? myTop[s] : 0;
+      b.innerHTML = '<span class=bl>' + s.charAt(0).toUpperCase() + s.slice(1) + '</span><span class=bt><i style=width:' + v + '%></i></span><span class=bp>' + (myTop ? v + '%' : '-') + '</span>';
+      b.disabled = !myTurn;
+      b.addEventListener('click', () => chooseStat(s));
+      row.appendChild(b);
+    });
+  }
+
+  // notice
+  let note = '';
+  if (revealing) {
+    const w = room.result.winner;
+    note = w === 'draw' ? 'DRAW on ' + room.result.stat.toUpperCase() + '! Cards go to the pile' : nameOf(room, w) + ' wins with ' + room.result.stat.toUpperCase() + ' ' + characters[room.result.tops[w]][room.result.stat] + '!';
+    if (w !== 'draw') note += mustDrop ? ' Press DROP' : ' Waiting for DROP...';
+  } else {
+    note = myTurn ? 'Your turn: pick a stat' : nameOf(room, room.turn) + ' is choosing...';
+  }
+  $('notice').textContent = note;
+  $('notice').classList.toggle('won', !!revealing && room.result.winner !== 'draw');
+
+  // next card box (only mine) and the one-time shuffle button
+  const nb = $('nextBox');
+  const nid = room.nextCards ? room.nextCards[me] : null;
+  nb.innerHTML = '<div class=lbl>NEXT CARD</div>' + (nid ? '<img src=' + imgSrc(nid) + '><div class=nn>' + characters[nid].name + '</div>' : '');
+  const used = !!(room.shuffled && room.shuffled[me]);
+  $('shuffleBtn').disabled = used || room.phase !== 'choose' || myDeck.length < 2;
+  $('shuffleBtn').querySelector('span').textContent = used ? 'USED' : 'SHUFFLE';
+
+  // round reveal effects once per round
+  if (revealing) {
+    const key = room.startAt + ':' + room.roundId;
+    if (key !== lastRevealKey) {
+      lastRevealKey = key;
+      if (room.result.winner !== 'draw') confettiBurst();
+      speakWinner(room);
+    }
+    resolveRound();
+  }
+}
+
+function renderEnd(room) {
+  clearInterval(timerInt);
+  stopDropTimer();
+  const ps = playersOf(room).map((p) => ({ name: p.name, role: p.role, n: deckOf(room, p.role).length }));
+  ps.sort((a, b) => b.n - a.n);
+  const topScore = ps.length ? ps[0].n : 0;
+  const iAmWinner = ps.some((p) => p.role === myRole && p.n === topScore);
+  const key = String(room.startAt) + (iAmWinner ? 'w' : 'l');
+  showScreen('endScreen');
+  if (endShownFor === key) return;
+  endShownFor = key;
+  bgm.pause();
+
+  const es = $('endScreen');
+  es.classList.remove('win', 'lose');
+  es.classList.add(iAmWinner ? 'win' : 'lose');
+  $('emblem').style.display = iAmWinner ? 'block' : 'none';
+  $('loseWord').style.display = iAmWinner ? 'none' : 'block';
+  $('endTitle').textContent = iAmWinner ? 'AVENGERS WINNER' : '';
+
+  const places = ['1st', '2nd', '3rd', '4th'];
+  $('board').innerHTML = ps.map((p, i) =>
+    '<div class=brow><span class=pl>' + places[i] + '</span><span class=bn></span><span class=bc>' + p.n + '</span></div>').join('');
+  Array.from($('board').querySelectorAll('.bn')).forEach((el, i) => { el.textContent = ps[i].name; });
+
+  if (iAmWinner) {
+    winSnd.currentTime = 0; winSnd.play().catch(() => {});
+    confettiBurst();
+  } else {
+    loseSnd.currentTime = 0; loseSnd.play().catch(() => {});
+    setTimeout(ashSnap, 900);
+  }
+}
+
+/* ---------- SOUND ON / OFF ---------- */
+let soundOn = true;
+$('soundBtn').addEventListener('click', () => {
+  soundOn = !soundOn;
+  [bgm, winSnd, loseSnd].forEach((a) => { a.muted = !soundOn; });
+  if (!soundOn && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+  $('soundBtn').textContent = soundOn ? '\ud83d\udd0a' : '\ud83d\udd07';
+});
+
+/* ---------- WIRING ---------- */
+$('createBtn').addEventListener('click', createRoom);
+$('joinBtn').addEventListener('click', joinRoom);
+$('hostStartBtn').addEventListener('click', startGame);
+$('startBtn').addEventListener('click', startGame);
+$('playAgainBtn').addEventListener('click', playAgain);
+$('shuffleBtn').addEventListener('click', () => { shuffleMine().catch(() => {}); });
+document.addEventListener('click', () => { if (bgm.paused && lastRoom && !lastRoom.ended) bgm.play().catch(() => {}); }, { once: false });
+
+</script>
+</body>
+</html>
